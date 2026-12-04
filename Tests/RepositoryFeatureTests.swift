@@ -216,18 +216,18 @@ enum RepositoryFeatureTests {
         suite.expect(repository.emptyPaths.isEmpty,
                "no Swift source is empty: \(repository.emptyPaths)")
         let requiredSourcePaths = [
-            "Sources/Vorssaint/Services/CommandBar/CommandBarSupport.swift",
-            "Sources/Vorssaint/Services/Homebrew/HomebrewManager.swift",
-            "Sources/Vorssaint/Services/Metrics/DiskSampler.swift",
-            "Sources/Vorssaint/Services/QuickTools/RecentCaptureService.swift",
-            "Sources/Vorssaint/Services/QuickTools/RecentCaptureStore.swift",
-            "Sources/Vorssaint/Services/SelfUninstall.swift",
-            "Sources/Vorssaint/Services/Shelf/ShelfService.swift",
-            "Sources/Vorssaint/Services/URLCleanerService.swift",
-            "Sources/Vorssaint/Support/Uninstaller.swift",
-            "Sources/Vorssaint/UI/MenuPanel/PanelURLCleanerView.swift",
-            "Sources/Vorssaint/UI/Settings/URLCleanerSettings.swift",
-            "Sources/Vorssaint/UI/Theme.swift",
+            "Sources/Crossaint/Services/CommandBar/CommandBarSupport.swift",
+            "Sources/Crossaint/Services/Homebrew/HomebrewManager.swift",
+            "Sources/Crossaint/Services/Metrics/DiskSampler.swift",
+            "Sources/Crossaint/Services/QuickTools/RecentCaptureService.swift",
+            "Sources/Crossaint/Services/QuickTools/RecentCaptureStore.swift",
+            "Sources/Crossaint/Services/SelfUninstall.swift",
+            "Sources/Crossaint/Services/Shelf/ShelfService.swift",
+            "Sources/Crossaint/Services/URLCleanerService.swift",
+            "Sources/Crossaint/Support/Uninstaller.swift",
+            "Sources/Crossaint/UI/MenuPanel/PanelURLCleanerView.swift",
+            "Sources/Crossaint/UI/Settings/URLCleanerSettings.swift",
+            "Sources/Crossaint/UI/Theme.swift",
         ]
         let missingSourcePaths = requiredSourcePaths.filter {
             repository.swiftSources[$0] == nil
@@ -266,7 +266,7 @@ enum RepositoryFeatureTests {
         // travel as `prompt:` and the label has to be hidden for a field to
         // own its whole row.
         let urlCleanerSettingsSource = repository.source(
-            at: "Sources/Vorssaint/UI/Settings/URLCleanerSettings.swift")
+            at: "Sources/Crossaint/UI/Settings/URLCleanerSettings.swift")
         suite.expect(!urlCleanerSettingsSource.contains("TextField(l10n.s."),
                "no Clean URL field spends its row on a label instead of the field")
         suite.expect(urlCleanerSettingsSource.components(separatedBy: "TextField(").count
@@ -300,12 +300,12 @@ enum RepositoryFeatureTests {
                 lines[start...].prefix { $0 != "    }" }.joined(separator: "\n")
             } ?? ""
         }
-        let storedRules = memberText(repository.lines(at: "Sources/Vorssaint/Services/URLCleanerService.swift"),
+        let storedRules = memberText(repository.lines(at: "Sources/Crossaint/Services/URLCleanerService.swift"),
                                      "    private static var rules: URLCleaning.Rules {")
         let ruleKeys = storedRules.components(separatedBy: "DefaultsKey.").dropFirst()
             .map { rest in String(rest.prefix { $0.isLetter || $0.isNumber }) }
-        for (surface, path) in [("Settings", "Sources/Vorssaint/UI/Settings/URLCleanerSettings.swift"),
-                                ("menu panel", "Sources/Vorssaint/UI/MenuPanel/PanelURLCleanerView.swift")] {
+        for (surface, path) in [("Settings", "Sources/Crossaint/UI/Settings/URLCleanerSettings.swift"),
+                                ("menu panel", "Sources/Crossaint/UI/MenuPanel/PanelURLCleanerView.swift")] {
             let lines = repository.lines(at: path)
             let reads = memberText(lines, "    private var result:") + "\n" + memberText(lines, "    private var rules:")
             let unobserved = ruleKeys.filter { key in
@@ -738,7 +738,7 @@ enum RepositoryFeatureTests {
         // MARK: Homebrew command building and parsing
 
         let homebrewManagerSource = repository.source(
-            at: "Sources/Vorssaint/Services/Homebrew/HomebrewManager.swift")
+            at: "Sources/Crossaint/Services/Homebrew/HomebrewManager.swift")
         let homebrewRunStreaming = homebrewManagerSource.components(separatedBy: "func runStreaming(")
             .dropFirst().first?.components(separatedBy: "private func appendLog").first ?? ""
         suite.expect(homebrewRunStreaming.contains("brewSilenceTimeout")
@@ -955,12 +955,12 @@ enum RepositoryFeatureTests {
                 && plainLogin.arguments.last == loginShell.arguments.last,
                "Homebrew's fallback asks for the same dump from a plain login shell")
         let resolvingEnvironment = HomebrewEnvironment.loginShellEnvironment(base: ["HOME": "/Users/test"])
-        suite.expect(HomebrewEnvironment.resolvingVariable == "VORSSAINT_RESOLVING_ENVIRONMENT"
-                && resolvingEnvironment == ["HOME": "/Users/test", "VORSSAINT_RESOLVING_ENVIRONMENT": "1"],
-               "Homebrew runs the login shell with VORSSAINT_RESOLVING_ENVIRONMENT=1 on top of the app's environment")
+        suite.expect(HomebrewEnvironment.resolvingVariable == "CROSSAINT_RESOLVING_ENVIRONMENT"
+                && resolvingEnvironment == ["HOME": "/Users/test", "CROSSAINT_RESOLVING_ENVIRONMENT": "1"],
+               "Homebrew runs the login shell with CROSSAINT_RESOLVING_ENVIRONMENT=1 on top of the app's environment")
         // A real zsh reading startup files from a scratch ZDOTDIR, so the user's own are never touched.
         let zdotdir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorssaint-login-shell-\(UUID().uuidString)")
+            .appendingPathComponent("crossaint-login-shell-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: zdotdir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: zdotdir) }
         func startupExports(zshrc: String) -> [String: String] {
@@ -972,12 +972,12 @@ enum RepositoryFeatureTests {
                 baseEnvironment: ["HOME": zdotdir.path, "ZDOTDIR": zdotdir.path, "PATH": "/usr/bin:/bin"])
         }
         let zshrcExports = startupExports(zshrc: "export https_proxy=http://127.0.0.1:7890\n"
-                                          + "export HOMEBREW_SEEN_RESOLVING=$VORSSAINT_RESOLVING_ENVIRONMENT\n")
+                                          + "export HOMEBREW_SEEN_RESOLVING=$CROSSAINT_RESOLVING_ENVIRONMENT\n")
         suite.expect(zshrcExports["HOMEBREW_API_DOMAIN"] == "https://mirror.example/api"
                 && zshrcExports["https_proxy"] == "http://127.0.0.1:7890",
                "Homebrew reads exports from both ~/.zprofile and ~/.zshrc, found \(zshrcExports.keys.sorted())")
         expectEqual(zshrcExports["HOMEBREW_SEEN_RESOLVING"] ?? "", "1",
-                    "Homebrew's login shell exposes VORSSAINT_RESOLVING_ENVIRONMENT to startup files")
+                    "Homebrew's login shell exposes CROSSAINT_RESOLVING_ENVIRONMENT to startup files")
         // A multiplexer autostart that fails without a terminal and exits, or an exec into another shell.
         for takeover in ["multiplexer_autostart_failed_without_a_terminal=1; exit 0", "exec /bin/sh -c true"] {
             let fallbackExports = startupExports(zshrc: takeover + "\n")
@@ -1304,7 +1304,7 @@ enum RepositoryFeatureTests {
         // decoded inside the preview's body, so every frame of an opacity
         // drag re-read it from disk; it is loaded once per chosen file now,
         // which is what a task is for.
-        let uiPrefix = "Sources/Vorssaint/UI/"
+        let uiPrefix = "Sources/Crossaint/UI/"
         let allUIFiles = repository.swiftPaths.filter { $0.hasPrefix(uiPrefix) }
         var decodingInBody: [String] = []
         for path in allUIFiles {
@@ -1360,7 +1360,7 @@ enum RepositoryFeatureTests {
         // the shared dispatch pool. Once unrelated work had taken every worker
         // in that pool, not one operation started and the wait never returned,
         // taking the whole app with it (issue #971).
-        let appPrefix = "Sources/Vorssaint/"
+        let appPrefix = "Sources/Crossaint/"
         let appSources = repository.swiftPaths.filter {
             $0.hasPrefix(appPrefix) && !$0.contains(" 2")
         }
@@ -1486,8 +1486,8 @@ enum RepositoryFeatureTests {
         let localizationSourcePaths = repository.swiftPaths.filter { path in
             let folder = (path as NSString).deletingLastPathComponent
             let name = (path as NSString).lastPathComponent
-            return (folder == "Sources/Vorssaint/Core"
-                    || folder == "Sources/Vorssaint/Core/Localizations")
+            return (folder == "Sources/Crossaint/Core"
+                    || folder == "Sources/Crossaint/Core/Localizations")
                 && (name.hasSuffix("Strings.swift") || name.hasPrefix("Strings+")
                     || name == "Localization.swift")
         }
@@ -1518,8 +1518,8 @@ enum RepositoryFeatureTests {
             return lines[start..<end]
         }
         let frenchSources = repository.swiftPaths.filter { path in
-            path == "Sources/Vorssaint/Core/Localizations/Strings+French.swift"
-                || ((path as NSString).deletingLastPathComponent == "Sources/Vorssaint/Core"
+            path == "Sources/Crossaint/Core/Localizations/Strings+French.swift"
+                || ((path as NSString).deletingLastPathComponent == "Sources/Crossaint/Core"
                     && path.hasSuffix("Strings.swift"))
         }
         var breakingFrench: [String] = []
@@ -1538,7 +1538,7 @@ enum RepositoryFeatureTests {
         suite.expect(breakingFrench.isEmpty,
                "French keeps its punctuation on the line it belongs to (\(Set(breakingFrench).sorted().prefix(4).joined(separator: ", ")))")
 
-        let themeSource = repository.source(at: "Sources/Vorssaint/UI/Theme.swift")
+        let themeSource = repository.source(at: "Sources/Crossaint/UI/Theme.swift")
         let raisedReads = themeSource
             .components(separatedBy: "accessibilityDisplayShouldIncreaseContrast").count - 1
         suite.expect(raisedReads == 2,
@@ -1564,7 +1564,7 @@ enum RepositoryFeatureTests {
 
         // Purgeable space is queried only for writable volumes.
         let samplerCode = repository.lines(
-            at: "Sources/Vorssaint/Services/Metrics/DiskSampler.swift")
+            at: "Sources/Crossaint/Services/Metrics/DiskSampler.swift")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         suite.expect(!samplerCode.isEmpty, "the disk sampler reads back for its shape check")
@@ -1711,9 +1711,9 @@ enum RepositoryFeatureTests {
         let ownershipGuards = ["isShelfOwnedFile", "discardablePaths", "ownedPayloadURLs",
                                "isRegularFile", "tempDir", "legacyDir", "root", "uuidString",
                                "storeRoot", "contentsOfDirectory"]
-        for path in ["Sources/Vorssaint/Services/Shelf/ShelfService.swift",
-                     "Sources/Vorssaint/Services/QuickTools/RecentCaptureService.swift",
-                     "Sources/Vorssaint/Services/QuickTools/RecentCaptureStore.swift"] {
+        for path in ["Sources/Crossaint/Services/Shelf/ShelfService.swift",
+                     "Sources/Crossaint/Services/QuickTools/RecentCaptureService.swift",
+                     "Sources/Crossaint/Services/QuickTools/RecentCaptureStore.swift"] {
             let lines = repository.lines(at: path)
             suite.expect(!lines.isEmpty, "the store source reads back for its deletion check")
             for (index, line) in lines.enumerated() where line.contains("removeItem(at:") {
@@ -1822,7 +1822,7 @@ enum RepositoryFeatureTests {
 
         // MARK: Uninstallation paths stay aligned across SelfUninstall and Tools/uninstall.sh
         let selfUninstallSource = repository.source(
-            at: "Sources/Vorssaint/Services/SelfUninstall.swift")
+            at: "Sources/Crossaint/Services/SelfUninstall.swift")
         let uninstallScriptSource = (try? String(contentsOfFile: "Tools/uninstall.sh",
                                                 encoding: .utf8)) ?? ""
         suite.expect(!selfUninstallSource.isEmpty && !uninstallScriptSource.isEmpty,
@@ -1830,9 +1830,9 @@ enum RepositoryFeatureTests {
         suite.expect(selfUninstallSource.contains("CleaningModeManager.shared.deactivateForSystemTeardown()"),
                "permission reset removes the cleaning input tap synchronously")
         let queryHabitSupportSource = repository.source(
-            at: "Sources/Vorssaint/Services/CommandBar/CommandBarSupport.swift")
+            at: "Sources/Crossaint/Services/CommandBar/CommandBarSupport.swift")
         let queryHabitServiceSource = repository.source(
-            at: "Sources/Vorssaint/Services/CommandBar/CommandBarService.swift")
+            at: "Sources/Crossaint/Services/CommandBar/CommandBarService.swift")
         suite.expect(!queryHabitSupportSource.isEmpty
                 && !queryHabitServiceSource.isEmpty
                 && !queryHabitSupportSource.contains("SecItem")
@@ -1856,7 +1856,7 @@ enum RepositoryFeatureTests {
                 .filter { $0.hasPrefix("/etc/sudoers.d/") })
         }
         let appRuleFiles = sudoersRuleFiles(
-            repository.source(at: "Sources/Vorssaint/Services/ShellSupport.swift"))
+            repository.source(at: "Sources/Crossaint/Services/ShellSupport.swift"))
         let scriptRuleFiles = sudoersRuleFiles(uninstallScriptSource.components(separatedBy: "\n")
             .first { $0.hasPrefix("RULES=(") } ?? "")
         suite.expect(!appRuleFiles.isEmpty && scriptRuleFiles == appRuleFiles,
@@ -1867,7 +1867,7 @@ enum RepositoryFeatureTests {
         // reads the setting, so nothing repairs it afterwards — a reinstall
         // included.
         let uninstallerSource = repository.source(
-            at: "Sources/Vorssaint/Support/Uninstaller.swift")
+            at: "Sources/Crossaint/Support/Uninstaller.swift")
         suite.expect(!uninstallerSource.isEmpty,
                "uninstaller entry point reads back for the sleep restore check")
         suite.expect(!selfUninstallSource.contains("_ = Sudoers.pmsetDisableSleep")
@@ -1896,7 +1896,7 @@ enum RepositoryFeatureTests {
                 && !uninstallScriptSource.contains("killall"),
                "script uninstall reads Space rearranging back for itself and never changes it")
         let brightnessSource = repository.source(
-            at: "Sources/Vorssaint/Services/Display/BrightnessService.swift")
+            at: "Sources/Crossaint/Services/Display/BrightnessService.swift")
         let brightnessTapMethod = brightnessSource
             .components(separatedBy: "    func suspendInputTaps()").dropFirst().first?
             .components(separatedBy: "    private func installFunctionKeyTap").first ?? ""
@@ -1914,7 +1914,7 @@ enum RepositoryFeatureTests {
                 && !brightnessTapCode.contains("restoreAllGamma"),
                "the permission teardown stops every persistent keyboard tap")
         let quitProtectionSource = repository.source(
-            at: "Sources/Vorssaint/Services/QuitProtection/QuitProtectionService.swift")
+            at: "Sources/Crossaint/Services/QuitProtection/QuitProtectionService.swift")
         suite.expect(quitProtectionSource.contains("func suspend()"),
                "quit protection exposes the teardown the permission reset calls")
 

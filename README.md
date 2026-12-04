@@ -1,57 +1,35 @@
 > [!IMPORTANT]
-> **This is an unofficial fork that also runs on macOS 13 Ventura and on Intel Macs.**
-> It is not made, endorsed or supported by the Vorssaint project. The original, with
-> official signed builds for macOS 14 and newer, lives at
-> [vorssaint/vorssaint-utils](https://github.com/vorssaint/vorssaint-utils). Please do not
-> report problems with this fork there. See [what differs on macOS 13](#what-differs-in-this-fork).
+> **Crossaint is an unofficial fork of [Vorssaint](https://github.com/vorssaint/vorssaint-utils) that also runs on macOS 13 Ventura and on Intel Macs.**
+> It is not made, endorsed or supported by the Vorssaint project, and it carries its own
+> name, icon and app ID as Vorssaint's [trademark policy](https://github.com/vorssaint/vorssaint-utils/blob/main/TRADEMARKS.md)
+> asks of forks. Please report problems here, not to Vorssaint. See [what differs on macOS 13](#what-differs-in-this-fork).
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/logo-dark.svg">
-    <img src="docs/assets/readme/logo.svg" width="220" alt="Vorssaint logo">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/crossaint-logo-dark.png">
+    <img src="docs/assets/readme/crossaint-logo.png" width="200" alt="Crossaint logo, a croissant">
   </picture>
 </p>
 
-<h1 align="center">Vorssaint</h1>
+<h1 align="center">Crossaint</h1>
 
 <p align="center">
-  One menu bar icon doing the job of a dozen paid Mac apps.<br>
+  One menu bar icon doing the job of a dozen paid Mac apps, now on macOS 13 too.<br>
   Free, open source, and local-first.
 </p>
 
 <p align="center">
-  <a href="https://vorssaint.com">Website</a> ·
-  <a href="#install">Install</a> ·
+  <a href="#install"><strong>Install</strong></a> ·
   <a href="#everything-it-does">Features</a> ·
   <a href="#private-by-default">Privacy</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="mailto:hello@vorssaint.com">Contact</a> ·
-  <a href="https://discord.gg/M6BwWH4BJp">Discord</a>
+  <a href="https://github.com/Just-Rice/vorssaint-utils-macos13/releases">Releases</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/vorssaint/vorssaint-utils/releases"><img src="https://img.shields.io/github/v/release/vorssaint/vorssaint-utils?label=release&color=4c8dff" alt="Latest release"></a>
-  <a href="https://github.com/vorssaint/vorssaint-utils/releases"><img src="https://img.shields.io/github/downloads/vorssaint/vorssaint-utils/total?color=4c8dff" alt="Downloads"></a>
-  <a href="https://github.com/vorssaint/vorssaint-utils/actions/workflows/ci.yml"><img src="https://github.com/vorssaint/vorssaint-utils/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI status"></a>
-  <a href="#what-you-need"><img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black" alt="macOS 14 and newer, Apple Silicon"></a>
+  <a href="https://github.com/Just-Rice/vorssaint-utils-macos13/releases/latest"><img src="https://img.shields.io/github/v/release/Just-Rice/vorssaint-utils-macos13?label=release&color=c8823a" alt="Latest release"></a>
+  <a href="#what-you-need"><img src="https://img.shields.io/badge/macOS-13%2B%20Apple%20Silicon%20%26%20Intel-black" alt="macOS 13 and newer, Apple Silicon and Intel"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License GPL 3.0 or later"></a>
-</p>
-
-<p align="center">
-  <a href="https://buymeacoffee.com/vorssaint">
-    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="217" height="60" alt="Buy Me a Coffee">
-  </a>
-</p>
-
-<p align="center">
-  For anything private, email
-  <a href="mailto:hello@vorssaint.com"><strong>hello@vorssaint.com</strong></a>.
-</p>
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/53716?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-53716" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/53716" alt="vorssaint/vorssaint-utils | Trendshift" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/53716?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-53716" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/53716/weekly?language=Swift" alt="vorssaint/vorssaint-utils | Trendshift weekly ranking" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/53716?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-53716" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/53716/monthly?language=Swift" alt="vorssaint/vorssaint-utils | Trendshift monthly ranking" width="250" height="55"></a>
 </p>
 
 <p align="center">
@@ -173,29 +151,39 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Keep awake.** Keep your Mac working on a timer, with the lid closed, or while selected apps, power or external displays are present.
 - **Displays.** Control individual displays and brightness, with hardware control where supported, half or quarter steps for the brightness keys, optional extra dimming below a monitor's minimum, and software dimming as a fallback.
 - **Extra brightness.** Use a MacBook Pro XDR display's HDR headroom to go beyond its normal maximum brightness.
-- **Bluetooth on sleep.** Disconnect Bluetooth during sleep and restore it on wake only if Vorssaint turned it off.
+- **Bluetooth on sleep.** Disconnect Bluetooth during sleep and restore it on wake only if Crossaint turned it off.
 
 ## Install
 
-With [Homebrew](https://brew.sh):
+**The easy way.** Open Terminal and paste this one line:
 
 ```sh
-brew install --cask vorssaint
+curl -fsSL https://github.com/Just-Rice/vorssaint-utils-macos13/releases/latest/download/install.sh | bash
 ```
 
-Or grab the disk image from the [releases page](https://github.com/vorssaint/vorssaint-utils/releases) and drag Vorssaint into Applications.
+It downloads the newest release, puts Crossaint in Applications, clears the
+download flag that would make macOS block it, and opens it. It may ask for your
+Mac password if Applications needs it.
 
-Builds are signed with an Apple Developer ID and notarized, so macOS opens them without a fuss and your permissions survive updates.
+**Or with the disk image.**
+
+1. Download `Crossaint-<version>.dmg` from the [latest release](https://github.com/Just-Rice/vorssaint-utils-macos13/releases/latest).
+2. Open it and drag Crossaint into Applications.
+3. The first time, open it the way macOS allows for apps from outside the App Store:
+   - **macOS 13 or 14:** in Applications, right-click (or Control-click) Crossaint, choose **Open**, then **Open** again.
+   - **macOS 15 or newer:** open it once, close the warning, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+
+After that it opens normally. Crossaint is signed ad hoc, not with an Apple Developer ID,
+which is why macOS asks this once.
+
+**Updating.** Run the same Terminal line again. Crossaint will tell you when a new
+release is out, but its built-in installer only accepts Vorssaint's signed builds, so
+use the Terminal line (or a new disk image) to install it.
 
 ## Uninstall
 
-With Homebrew:
-
-```sh
-brew uninstall --cask vorssaint
-```
-
-To remove Vorssaint completely, including its settings and permissions:
+Quit Crossaint and drag it from Applications to the Trash. To also remove its settings
+and permissions, run this from a copy of this repository:
 
 ```sh
 ./Tools/uninstall.sh
@@ -203,7 +191,7 @@ To remove Vorssaint completely, including its settings and permissions:
 
 ## Private by default
 
-Vorssaint is local-first, with no account, analytics or tracking. The network is touched only by things you can see: update checks, the speed test, Homebrew actions, optional online lyric lookup, temporary screenshot or recording links and feedback you explicitly send. The full story is in the [privacy notes](docs/PRIVACY.md).
+Crossaint is local-first, with no account, analytics or tracking. The network is touched only by things you can see: update checks, the speed test, Homebrew actions, optional online lyric lookup, temporary screenshot or recording links and feedback you explicitly send. The full story is in the [privacy notes](docs/PRIVACY.md).
 
 Permissions get the same treatment. Every one is optional, the app explains each in plain words, shows which features actually use it, and even tells you when a permission you granted is no longer needed by anything, with a shortcut to revoke it.
 
@@ -220,8 +208,10 @@ See the [permissions guide](docs/PERMISSIONS.md) for which features need access 
 
 ### What differs in this fork
 
-The code is the original's, with every call that needs macOS 14 given a macOS 13
-stand-in. Nothing changes on macOS 14 and newer. On macOS 13:
+The code is Vorssaint's, renamed to Crossaint with its own croissant icon and app ID
+(`io.github.justrice.crossaint`), so it can sit next to the original without sharing
+settings or permissions. Every call that needs macOS 14 has a macOS 13 stand-in, and
+nothing else changes on macOS 14 and newer. On macOS 13:
 
 - **Per app volume and the live music bars are unavailable.** They rest on audio
   taps that macOS only gained in 14.4, as in the original.
@@ -232,28 +222,29 @@ stand-in. Nothing changes on macOS 14 and newer. On macOS 13:
 - The space and arrow keys do nothing in two small controls (the uninstaller's
   checkboxes and the keep-awake time wheel); click or scroll them instead.
 - The app looks for updates in this fork's releases, never the original's, whose
-  builds would not open on macOS 13.
+  builds would not open on macOS 13. Install an update with the Terminal line under
+  [Install](#install); the built-in installer only accepts Vorssaint's signed builds.
 
 This fork has been built and its test suite run on a newer macOS. **It has not been
 run on a real macOS 13 or Intel Mac yet**, so expect rough edges there, above all in
 the hardware readings (temperatures, fans), which were written for Apple Silicon.
 
-There are no downloads here: build it yourself with the steps below. The build is
-signed ad hoc, so on another Mac open it the first time with a right-click and Open.
+Ready-made builds for Apple Silicon and Intel are on the [releases page](https://github.com/Just-Rice/vorssaint-utils-macos13/releases);
+see [Install](#install).
 
 ### Build it yourself
 
 ```sh
 git clone https://github.com/Just-Rice/vorssaint-utils-macos13.git
 cd vorssaint-utils-macos13
-./build.sh                  # build/stage/Vorssaint.app, for Apple Silicon and Intel
+./build.sh                  # build/stage/Crossaint.app, for Apple Silicon and Intel
 ./build.sh --dev            # build the separate Developer variant
 ./build.sh --dev --install  # install and launch it
 ```
 
 `VORSSAINT_ARCHS="arm64" ./build.sh` (or `"x86_64"`) builds for one processor only, in half the time.
 
-Xcode Command Line Tools are the only requirement. The [contributing guide](CONTRIBUTING.md) covers the layout and conventions. Official builds come only from the maintainer: the GPL covers the source, while the Vorssaint name, icon and look are covered by [TRADEMARKS.md](TRADEMARKS.md), so forks need their own identity.
+Xcode Command Line Tools are the only requirement. The [contributing guide](CONTRIBUTING.md) covers the layout and conventions. Vorssaint's name, icon and look are covered by its [TRADEMARKS.md](TRADEMARKS.md), which is why this fork is called Crossaint and has its own icon and app ID.
 
 ## When something misbehaves
 
@@ -270,18 +261,16 @@ See [troubleshooting](docs/TROUBLESHOOTING.md) for launch problems, permissions 
 
 ## Community
 
-Vorssaint went from first commit to the front of GitHub trending in three days, top of the Swift charts, and issues and pull requests have shaped every release since. Bug reports, feature ideas and translations are all welcome, starting from the [contributing guide](CONTRIBUTING.md).
-
-Vorssaint is free and will stay that way. If it earned its place in your menu bar, a star helps other people find it, and a [coffee](https://buymeacoffee.com/vorssaint) keeps the maintainer awake, with or without the Keep awake feature.
+Bug reports and ideas for this fork go in its [issues](https://github.com/Just-Rice/vorssaint-utils-macos13/issues). Crossaint is built on
+[Vorssaint](https://github.com/vorssaint/vorssaint-utils) by its maintainer; if you like it, consider
+[supporting the original](https://buymeacoffee.com/vorssaint).
 
 ## Acknowledgements
 
-- App icon designed by [@divisionseven](https://github.com/divisionseven)
+- Based on [Vorssaint](https://github.com/vorssaint/vorssaint-utils) by [@vorssaint](https://x.com/vorssaint); its original app icon was designed by [@divisionseven](https://github.com/divisionseven)
 
 ## License
 
-[GPL 3.0 or later](LICENSE), copyright 2026 Vorssaint. The license covers the source code; the Vorssaint name, logo and look are covered separately in [TRADEMARKS.md](TRADEMARKS.md).
-
-<p align="center">
-  <sub>Made by <a href="https://x.com/vorssaint">@vorssaint</a></sub>
-</p>
+[GPL 3.0 or later](LICENSE), copyright 2026 Vorssaint, with this fork's changes under the same license.
+The license covers the source code; Vorssaint's name, logo and look are covered separately in
+[TRADEMARKS.md](TRADEMARKS.md), and Crossaint does not use them.

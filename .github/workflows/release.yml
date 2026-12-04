@@ -1,0 +1,75 @@
+name: Release
+
+# Builds Crossaint on a GitHub macOS runner and publishes a release with the
+# disk image, a zipped app and the one-line installer. Runs when a version tag
+# (v1.2.3) is pushed, or by hand from the Actions tab for an existing tag.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and release (e.g. v3.4.1)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & publish
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Selftest
+        run: ./build/Crossaint --selftest
+
+      - name: Package disk image and zip
+        run: |
+          ./Tools/make-dmg.sh
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' build/stage/Crossaint.app/Contents/Info.plist)"
+          if [[ "v$VERSION" != "$TAG" ]]; then
+            echo "Tag $TAG does not match the app version $VERSION" >&2
+            exit 1
+          fi
+          DMG="Crossaint-$VERSION-macOS13.dmg"
+          mkdir -p release
+          mv "dist/Crossaint-$VERSION.dmg" "release/$DMG"
+          ditto -c -k --keepParent build/stage/Crossaint.app release/Crossaint.zip
+          cp Tools/install.sh release/install.sh
+          (cd release && shasum -a 256 "$DMG" Crossaint.zip install.sh > SHA256SUMS.txt)
+          sed -e "s/{{VERSION}}/$VERSION/g" -e "s/{{DMG}}/$DMG/g" \
+              -e "s/{{COMMIT}}/$(git rev-parse --short HEAD)/g" \
+              Tools/release-notes.md > release/NOTES.md
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+          ls -l release
+
+      - name: Unit tests
+        run: ./build.sh --test
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Crossaint $VERSION for macOS 13+" \
+            --notes-file release/NOTES.md \
+            --latest \
+            "release/$DMG" release/Crossaint.zip release/install.sh release/SHA256SUMS.txt
