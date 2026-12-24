@@ -960,7 +960,10 @@ struct CleanerView: View {
         }
         .frame(maxWidth: compact ? .infinity : 460, alignment: .leading)
         .padding(compact ? 8 : 28)
-        .frame(maxWidth: .infinity, minHeight: compact ? 0 : 320, alignment: .top)
+        // The panel measures its content, so there this keeps its own height
+        // instead of giving it up to the frame around it.
+        .fixedSize(horizontal: false, vertical: compact)
+        .frame(maxWidth: .infinity, minHeight: compact ? nil : 320, alignment: .top)
     }
 
     private func doneTitle(_ report: CleanerReport, freed: Int64, text: LastBiteStrings) -> String {
