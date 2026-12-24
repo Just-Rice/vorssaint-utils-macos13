@@ -46,6 +46,14 @@ enum DefaultsKey {
     static let keepAwakeIconTint = "keepAwakeIconTint"    // KeepAwakeIconTint.rawValue
     static let keepAwakeActiveIcon = "keepAwakeActiveIcon" // KeepAwakeActiveIcon.rawValue
     static let showCountdown = "showCountdownInMenuBar"
+    /// Say so shortly before a timed Keep awake session runs out.
+    static let keepAwakeEndingNotice = "keepAwakeEndingNotice"
+    /// Tools opened from the panel and how often: "feature:count,...".
+    static let panelToolUsage = "panelToolUsage"
+    /// Whether each permission was granted when the app last looked, and by
+    /// which build, so one that an update dropped can be told apart from one
+    /// that was never given.
+    static let permissionWitness = "permissionWitness"
     static let statusItemPlacementGeneration = "statusItemPlacementGeneration"
     static let hasOnboarded = "hasOnboarded"
     static let sleepDisabledFlag = "vorssDisabledSleep"   // internal guard for pmset disablesleep
@@ -1194,7 +1202,8 @@ enum Defaults {
         DefaultsKey.keepAwakeShortcut: "control+option+command:40",
         DefaultsKey.keepAwakeIconTint: KeepAwakeIconTint.orange.rawValue,
         DefaultsKey.keepAwakeActiveIcon: KeepAwakeActiveIcon.crossaint.rawValue,
-        DefaultsKey.showCountdown: false,
+        DefaultsKey.showCountdown: true,
+        DefaultsKey.keepAwakeEndingNotice: true,
         DefaultsKey.scrollInverterEnabled: false,
         DefaultsKey.scrollInverterHorizontalEnabled: false,
         DefaultsKey.scrollHorizontalEnabled: false,

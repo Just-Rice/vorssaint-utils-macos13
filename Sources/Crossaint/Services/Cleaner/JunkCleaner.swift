@@ -71,6 +71,11 @@ final class JunkCleaner: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
     @Published var items: [Item] = []
+    /// What the last pass did, for as long as its result is on screen.
+    @Published private(set) var report: CleanerReport?
+    @Published private(set) var isPuttingBack = false
+    /// The items behind `report.stayed`, so one can be tried again.
+    private var stayedItems: [Item] = []
     /// The category currently being scanned, for the progress line.
     @Published private(set) var scanningCategory: CleanerSupport.Category?
 
@@ -106,6 +111,8 @@ final class JunkCleaner: ObservableObject {
         scanCancellation?.cancel()
         scanCancellation = nil
         items = []
+        report = nil
+        stayedItems = []
         scanningCategory = nil
         phase = .idle
     }
@@ -122,6 +129,8 @@ final class JunkCleaner: ObservableObject {
         let cancellation = CleanerSupport.ScanCancellation()
         scanCancellation = cancellation
         items = []
+        report = nil
+        stayedItems = []
         phase = .scanning
         let screenshots = attended ? Self.screenshotSearch() : nil
 
@@ -173,7 +182,12 @@ final class JunkCleaner: ObservableObject {
     /// instead of handing it to Finder, which is an administrator password
     /// prompt. No default: each caller says whether someone is there to answer.
     func cleanSelected(escalate: Bool) {
-        let chosen = items.filter(\.include)
+        clean(items.filter(\.include), escalate: escalate, after: nil)
+    }
+
+    /// `after` is the pass this one retries a part of, and the report then
+    /// covers both.
+    private func clean(_ chosen: [Item], escalate: Bool, after previous: CleanerReport?) {
         guard !chosen.isEmpty else { return }
         phase = .cleaning
 
@@ -188,21 +202,28 @@ final class JunkCleaner: ObservableObject {
             // third passes are covered by the same test.
             let installed = chosen.contains { $0.category == .leftovers }
                 ? Self.installedBundleIDs() : []
-            var freed: Int64 = 0
-            var failed = 0
+            var result = CleanerReport()
             var stubborn: [Item] = []
+            func moved(_ item: Item, to trashed: URL?) {
+                result.moved.append(.init(name: item.name, category: item.category, size: item.size,
+                                          origin: item.url, trashed: trashed, identity: item.fileIdentity))
+            }
+            func stayed(_ item: Item, _ reason: CleanerReport.Reason) {
+                result.stayed.append(.init(id: item.id, name: item.name, category: item.category,
+                                           reason: Self.runningOwner(of: item) ?? reason))
+            }
 
             // Emptying the Trash MUST come first: the row means the Trash as
             // it was scanned. Running it after the moves would silently wipe
             // the very items this clean just made recoverable, which reads
             // as "nothing ever went to the Trash".
             for item in chosen where item.category == .trash {
-                if Self.emptyTrash() { freed += item.size } else { failed += 1 }
+                if Self.emptyTrash() { result.erased += item.size } else { stayed(item, .refused) }
             }
 
             for item in chosen where item.category != .trash {
                 guard Self.mayRemove(item, installed: installed) else {
-                    failed += 1
+                    stayed(item, .changed)
                     continue
                 }
                 if item.category == .loginItems {
@@ -210,13 +231,14 @@ final class JunkCleaner: ObservableObject {
                     // plist that is about to leave; then the regular move.
                     Self.bootoutUserAgent(item.url)
                     guard Self.mayRemove(item, installed: installed) else {
-                        failed += 1
+                        stayed(item, .changed)
                         continue
                     }
                 }
                 do {
-                    try fm.trashItem(at: item.url, resultingItemURL: nil)
-                    freed += item.size
+                    var trashed: NSURL?
+                    try fm.trashItem(at: item.url, resultingItemURL: &trashed)
+                    moved(item, to: trashed as URL?)
                 } catch {
                     stubborn.append(item)
                 }
@@ -229,26 +251,83 @@ final class JunkCleaner: ObservableObject {
             if !escalate {
                 // Unattended pass: nobody can answer the prompt, so they
                 // stay put and count as failed.
-                failed += stubborn.count
+                stubborn.forEach { stayed($0, .refused) }
             } else if !stubborn.isEmpty {
                 let stillSafe = stubborn.filter { Self.mayRemove($0, installed: installed) }
-                failed += stubborn.count - stillSafe.count
+                let safeIDs = Set(stillSafe.map(\.id))
+                stubborn.filter { !safeIDs.contains($0.id) }.forEach { stayed($0, .changed) }
                 Self.trashViaFinder(stillSafe.map(\.url))
                 for item in stillSafe {
                     if fm.fileExists(atPath: item.url.path) {
-                        failed += 1
+                        stayed(item, .refused)
                     } else {
-                        freed += item.size
+                        moved(item, to: nil)
                     }
                 }
             }
 
+            let retried = Set(chosen.map(\.id))
+            let report = previous?.adding(result, retried: retried) ?? result
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.phase == .cleaning else { return }
+                let stayedIDs = Set(report.stayed.map(\.id))
+                self.stayedItems = (previous == nil ? chosen : self.stayedItems)
+                    .filter { stayedIDs.contains($0.id) }
                 self.items = []
-                self.phase = .done(freed: freed, failed: failed)
+                self.report = report
+                self.phase = .done(freed: report.freed, failed: report.stayed.count)
             }
         }
+    }
+
+    /// Tries again with what stayed. An app that was using an item is asked to
+    /// quit first, the way its own Quit command would, so it can still save.
+    func retry(_ stayed: CleanerReport.Stayed) {
+        guard case .done = phase, let report, !isPuttingBack,
+              let item = stayedItems.first(where: { $0.id == stayed.id }) else { return }
+        guard case .inUse(_, let bundleID) = stayed.reason else {
+            clean([item], escalate: true, after: report)
+            return
+        }
+        phase = .cleaning
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        apps.forEach { $0.terminate() }
+        waitForExit(of: apps, attempts: 20) { [weak self] in
+            self?.clean([item], escalate: true, after: report)
+        }
+    }
+
+    /// An app may stop to ask about unsaved work. After ten seconds the retry
+    /// goes ahead, and the item is reported again if it is still held.
+    private func waitForExit(of apps: [NSRunningApplication], attempts: Int, then action: @escaping () -> Void) {
+        guard attempts > 0, apps.contains(where: { !$0.isTerminated }) else { return action() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.waitForExit(of: apps, attempts: attempts - 1, then: action)
+        }
+    }
+
+    func putBack() {
+        guard case .done = phase, let report, report.canPutBack, !isPuttingBack else { return }
+        isPuttingBack = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let missing = CleanerReport.returnHome(report.moved)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isPuttingBack = false
+                guard self.report == report else { return }
+                self.report?.putBack = missing.isEmpty ? .done : .missing(missing)
+            }
+        }
+    }
+
+    /// The open app an item belongs to, matched by exact identifier only.
+    private static func runningOwner(of item: Item) -> CleanerReport.Reason? {
+        guard item.category != .trash,
+              let app = NSWorkspace.shared.runningApplications.first(where: { app in
+                  guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return false }
+                  return id == item.detail || id == item.name
+              }), let id = app.bundleIdentifier else { return nil }
+        return .inUse(app: app.localizedName ?? id, bundleID: id)
     }
 
     /// Exact match guard against ever removing a critical root, even if a

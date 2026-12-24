@@ -22,7 +22,7 @@ struct MixerSection: View {
     @AppStorage(DefaultsKey.mixerHideInactiveApps)
     private var hideInactiveApps = false
     @State private var optionsExpanded = false
-    @State private var normalSliderTint = Color(nsColor: .controlAccentColor)
+    @State private var normalSliderTint = Color(nsColor: LastBite.controlColor)
     @State private var accentRevision = 0
     @State private var lastResolvedAccent: NSColor?
     @State private var editingVolumeID: String?
@@ -65,7 +65,8 @@ struct MixerSection: View {
             }
 
             if !AppVolumeMixer.isSupported {
-                emptyLabel(l10n.s.mixerUnavailable)
+                Divider()
+                MixerUnavailableNotice()
             } else if mixer.needsPermission {
                 permissionHint
             } else if visibleApps.isEmpty {
@@ -505,11 +506,11 @@ struct MixerSection: View {
     private func refreshSliderTint() {
         var resolved: NSColor?
         NSApplication.shared.effectiveAppearance.performAsCurrentDrawingAppearance {
-            resolved = NSColor.controlAccentColor.usingColorSpace(.sRGB)
+            resolved = LastBite.controlColor.usingColorSpace(.sRGB)
         }
         if let resolved, let last = lastResolvedAccent, resolved == last { return }
         lastResolvedAccent = resolved
-        normalSliderTint = Color(nsColor: .controlAccentColor)
+        normalSliderTint = Color(nsColor: LastBite.controlColor)
         accentRevision += 1
     }
 

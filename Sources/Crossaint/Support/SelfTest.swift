@@ -115,6 +115,13 @@ enum SelfTest {
             }
         }
 
+        for pieces in 1...KeepAwakeBites.pieceCount {
+            let image = BlackHoleGlyph.croissant(piecesLeft: pieces, tint: .orange)
+            if image.size != BlackHoleGlyph.pointSize || inkTouchesEdge(of: image) {
+                failures.append("croissant with \(pieces) pieces does not fit its canvas")
+            }
+        }
+
         // A symbol chosen for the menu bar shares the active symbols' canvas,
         // so every one the gallery offers must fit it; a name this Mac lacks
         // must leave the mark, never an empty item.

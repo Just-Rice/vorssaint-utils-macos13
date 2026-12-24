@@ -326,6 +326,10 @@ if (( TEST )); then
         Sources/Crossaint/Core/FeatureHubStrings.swift
         Sources/Crossaint/Core/ShortcutSettingsStrings.swift
         Sources/Crossaint/Core/SettingsBackupSupport.swift
+        Sources/Crossaint/Core/SettingsChangeSupport.swift
+        Sources/Crossaint/Core/KeepAwakeBites.swift
+        Sources/Crossaint/Core/LastBiteStrings.swift
+        Sources/Crossaint/Core/PanelToolSupport.swift
         Sources/Crossaint/Core/BackupStrings.swift
         Sources/Crossaint/Core/SnippetStrings.swift
         Sources/Crossaint/Core/AlertSoundStrings.swift
@@ -548,6 +552,7 @@ if (( TEST )); then
         Sources/Crossaint/Services/Display/BrightnessSupport.swift
         Sources/Crossaint/Services/Display/LidDimmingSupport.swift
         Sources/Crossaint/Services/Cleaner/CleanerSupport.swift
+        Sources/Crossaint/Services/Cleaner/CleanerReport.swift
         Sources/Crossaint/Services/Cleaner/CleanerPolicy.swift
         Sources/Crossaint/Services/Cleaner/CleanerSchedule.swift
         Sources/Crossaint/Services/Uninstall/UninstallerSupport.swift

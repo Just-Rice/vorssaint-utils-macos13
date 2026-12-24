@@ -139,6 +139,9 @@ enum SettingsBackupSupport {
         DefaultsKey.whatsAppOrganizerLastFailed,
         // What one person runs most is habit, not configuration.
         DefaultsKey.commandBarUsage,
+        DefaultsKey.panelToolUsage,
+        // What macOS allowed this build on this Mac.
+        DefaultsKey.permissionWitness,
         DefaultsKey.commandBarQueryHabits,
         DefaultsKey.commandBarQueryHabitKey,
         // A chosen folder is authority on one Mac, not portable configuration.

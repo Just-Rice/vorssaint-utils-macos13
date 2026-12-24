@@ -31,7 +31,8 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakeAllowDisplaySleep) private var keepAwakeAllowDisplaySleep = false
     @AppStorage(DefaultsKey.keepAwakePauseWhenLocked) private var keepAwakePauseWhenLocked = false
     @AppStorage(DefaultsKey.keepAwakeAutomationRequireAll) private var keepAwakeAutomationRequireAll = false
-    @AppStorage(DefaultsKey.showCountdown) private var showCountdown = false
+    @AppStorage(DefaultsKey.showCountdown) private var showCountdown = true
+    @AppStorage(DefaultsKey.keepAwakeEndingNotice) private var keepAwakeEndingNotice = true
     @AppStorage(DefaultsKey.keepAwakeIconTint) private var keepAwakeIconTint = KeepAwakeIconTint.orange.rawValue
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var keepAwakeActiveIcon = KeepAwakeActiveIcon.crossaint.rawValue
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleEnabled) private var keepAwakeMouseJiggle = false
@@ -227,6 +228,9 @@ struct EnergySettings: View {
             }
             SettingsRow(symbol: "timer", title: l10n.s.showCountdown) {
                 Toggle(l10n.s.showCountdown, isOn: $showCountdown).labelsHidden()
+            }
+            SettingsRow(symbol: "bell", title: FeatureStrings.lastBite(l10n.language).endingToggle) {
+                Toggle(FeatureStrings.lastBite(l10n.language).endingToggle, isOn: $keepAwakeEndingNotice).labelsHidden()
             }
             SettingsRow(symbol: "display", title: displaySleepStrings.allowDisplaySleep,
                         caption: displaySleepStrings.allowDisplaySleepCaption) {

@@ -9,6 +9,7 @@ struct NetworkSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var speed = SpeedTest.shared
+    @ObservedObject private var speedWaiter = SpeedTestWaiter.shared
     @StateObject private var addresses = NetworkAddressService()
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
@@ -294,6 +295,8 @@ struct NetworkSection: View {
             PanelHiddenItemRow(title: l10n.s.monitorItemNetTest,
                                systemImage: "gauge.with.dots.needle.67percent",
                                isVisible: $netTest)
+        } else if speedWaiter.isWaiting, !editing {
+            SpeedTestOfflineNotice()
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
