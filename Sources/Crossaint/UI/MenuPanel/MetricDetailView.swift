@@ -148,6 +148,7 @@ struct MetricDetailView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var monitor = SystemMonitor.shared
     @ObservedObject private var speed = SpeedTest.shared
+    @ObservedObject private var speedWaiter = SpeedTestWaiter.shared
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius.rawValue
     @AppStorage(DefaultsKey.monitorInterval) private var monitorInterval = 2
@@ -304,7 +305,17 @@ struct MetricDetailView: View {
         .panelCard()
     }
 
+    @ViewBuilder
     private var speedTestCard: some View {
+        if speedWaiter.isWaiting {
+            SpeedTestOfflineNotice()
+                .panelCard()
+        } else {
+            speedTestControls
+        }
+    }
+
+    private var speedTestControls: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if speed.isRunning {

@@ -23,6 +23,8 @@ enum CleanerScanFlowTests {
         typealias DispatchQueue = Queue
         var phase: Phase = .idle
         var items: [Item] = []
+        var stayedItems: [Item] = []
+        var report: CleanerReport?
         var scanningCategory: CleanerSupport.Category?
         var scanToken = UUID()
         var scanCancellation: CleanerSupport.ScanCancellation?
@@ -55,8 +57,10 @@ enum CleanerScanFlowTests {
             cleaner.reset()
         }
 
+        cleaner.report = CleanerReport(erased: 1)
         cleaner.scan(attended: true)
         Queue.drain()
+        suite.expect(cleaner.report == nil, "a new scan clears the last result")
         suite.expect(Scanner.scanned == all && cleaner.phase == .results && cleaner.items.count == all.count,
                      "an uninterrupted scan visits every category and delivers its results")
 

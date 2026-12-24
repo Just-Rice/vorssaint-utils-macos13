@@ -12,6 +12,12 @@ enum Notifier {
         "io.github.justrice.notification.whatsapp-organizer.transaction"
     private static let whatsAppOrganizerCategoryIdentifier =
         "io.github.justrice.notification.whatsapp-organizer"
+    static let keepAwakeAddTimeActionIdentifier = "io.github.justrice.notification.keep-awake.add-time"
+    static let keepAwakeStopActionIdentifier = "io.github.justrice.notification.keep-awake.stop"
+    private static let keepAwakeEndingCategoryIdentifier = "io.github.justrice.notification.keep-awake-ending"
+    /// Every category registered so far. The system replaces its whole set on
+    /// each registration, so a new one has to bring the others along.
+    private static var categories: [String: UNNotificationCategory] = [:]
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "crossaint",
                                     category: "notifications")
 
@@ -36,18 +42,48 @@ enum Notifier {
                                          body: String,
                                          undoTitle: String,
                                          transactionID: UUID) {
-        let center = UNUserNotificationCenter.current()
         let undo = UNNotificationAction(
             identifier: whatsAppOrganizerUndoActionIdentifier,
             title: undoTitle,
             options: [.foreground])
-        center.setNotificationCategories([
-            UNNotificationCategory(identifier: whatsAppOrganizerCategoryIdentifier,
-                                   actions: [undo], intentIdentifiers: [], options: []),
-        ])
+        register(UNNotificationCategory(identifier: whatsAppOrganizerCategoryIdentifier,
+                                        actions: [undo], intentIdentifiers: [], options: []))
         post(title: title, body: body,
              categoryIdentifier: whatsAppOrganizerCategoryIdentifier,
              userInfo: [whatsAppOrganizerTransactionKey: transactionID.uuidString])
+    }
+
+    /// The last-bite notice. Its identifier is fixed, so a newer one replaces
+    /// it and stopping or extending the session can take it back.
+    static func postKeepAwakeEnding(title: String, body: String, addTitle: String, stopTitle: String) {
+        register(UNNotificationCategory(
+            identifier: keepAwakeEndingCategoryIdentifier,
+            actions: [
+                UNNotificationAction(identifier: keepAwakeAddTimeActionIdentifier, title: addTitle, options: []),
+                UNNotificationAction(identifier: keepAwakeStopActionIdentifier, title: stopTitle, options: []),
+            ],
+            intentIdentifiers: [], options: []))
+        post(title: title, body: body,
+             categoryIdentifier: keepAwakeEndingCategoryIdentifier,
+             userInfo: [:],
+             identifier: keepAwakeEndingCategoryIdentifier)
+        keepAwakeEndingPosted = true
+    }
+
+    /// Nothing asks the notification center unless a notice went out, since
+    /// every start and stop of a session comes through here.
+    static func withdrawKeepAwakeEnding() {
+        guard keepAwakeEndingPosted else { return }
+        keepAwakeEndingPosted = false
+        UNUserNotificationCenter.current()
+            .removeDeliveredNotifications(withIdentifiers: [keepAwakeEndingCategoryIdentifier])
+    }
+
+    private static var keepAwakeEndingPosted = false
+
+    private static func register(_ category: UNNotificationCategory) {
+        categories[category.identifier] = category
+        UNUserNotificationCenter.current().setNotificationCategories(Set(categories.values))
     }
 
     static func whatsAppOrganizerTransactionID(from response: UNNotificationResponse) -> UUID? {
@@ -60,7 +96,8 @@ enum Notifier {
     private static func post(title: String,
                              body: String,
                              categoryIdentifier: String?,
-                             userInfo: [AnyHashable: Any]) {
+                             userInfo: [AnyHashable: Any],
+                             identifier: String = UUID().uuidString) {
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .authorized
@@ -73,7 +110,7 @@ enum Notifier {
             content.body = body
             if let categoryIdentifier { content.categoryIdentifier = categoryIdentifier }
             content.userInfo = userInfo
-            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
             center.add(request) { error in
                 if let error {
                     log.error("notification delivery failed: \(error.localizedDescription, privacy: .public)")

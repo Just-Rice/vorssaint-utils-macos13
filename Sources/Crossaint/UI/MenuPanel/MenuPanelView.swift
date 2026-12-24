@@ -63,14 +63,15 @@ final class MenuPanelFocus: ObservableObject {
     }
 }
 
-/// Content of the menu bar popover: keep-awake controls, the volume mixer and
-/// the system monitor.
+/// Content of the menu bar popover: search on top, Keep awake and the most
+/// used tools under it, and every other screen one step away from there.
 struct MenuPanelView: View {
     var notchSize: CGSize? = nil
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @ObservedObject private var features = FeatureRuntime.shared
+    @ObservedObject private var tools = PanelTools.shared
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.monitorShowMixer) private var showMixer = true
     @AppStorage(DefaultsKey.monitorShowSystem) private var showSystem = true
@@ -92,6 +93,11 @@ struct MenuPanelView: View {
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
     @State private var selectedMetric: MetricDetailKind?
     @FocusState private var focusedSection: PanelSectionID?
+    @State private var page: PanelPage = .home
+    /// Where the back arrow leads from a tool: the list it was opened from.
+    @State private var listBehind: PanelPage = .home
+    @State private var query = ""
+    @FocusState private var searchIsFocused: Bool
 
     /// Cap the panel to the usable screen height so it never overflows the menu
     /// bar; taller content scrolls inside. Measured against the display the
@@ -116,6 +122,7 @@ struct MenuPanelView: View {
                 navigablePanel
             }
         }
+        .lastBiteTint()
         .onAppear {
             applyFocus(panelFocus.request)
             KeepAwakeManager.shared.refreshPasswordlessStatus()
@@ -123,6 +130,7 @@ struct MenuPanelView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in
             syncMonitorSampling()
+            if notchSize == nil, selectedMetric == nil, page == .home { focusSearch() }
         }
         .onDisappear {
             if !panelFocus.isSwitchingMetricAnchor {
@@ -149,7 +157,8 @@ struct MenuPanelView: View {
         if let selectedMetric {
             return selectedMetric.monitorNeeds
         }
-        switch activeSection {
+        // Nothing is sampled for a screen that shows none of it.
+        switch notchSize != nil ? activeSection : pageSection {
         case .system: return SystemMonitorPanelNeeds(system: true)
         case .network: return SystemMonitorPanelNeeds(network: true)
         case .disk: return SystemMonitorPanelNeeds(disk: true)
@@ -167,15 +176,21 @@ struct MenuPanelView: View {
         switch request.target {
         case .normal:
             selectedMetric = nil
+            // A tool left at work is still there on the next opening, and
+            // anything else starts over from the first screen.
+            if PanelInteractionState.shared.hostedSettingsPage == nil { showHome() }
         case .section(let section):
             guard isSectionVisible(section) else { return }
             selectedMetric = nil
+            query = ""
+            page = .section(section)
             selectedSection = section
             focusedSection = section
         case .metric(let metric):
             focusedSection = nil
             selectedMetric = metric
             selectedSection = metric.panelSection
+            listBehind = .home
         }
     }
 
@@ -197,6 +212,7 @@ struct MenuPanelView: View {
                 .frame(width: size.width)
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
+                .lastBiteTint()
             }
             .frame(width: size.width, height: max(0, size.height - 96))
             footer
@@ -208,18 +224,29 @@ struct MenuPanelView: View {
         VStack(alignment: .leading, spacing: 12) {
             UpdateBanner()
                 .reportHeight($updateBannerHeight)
-            header
-            sectionNavigation
+            PanelSearchField(query: $query, isFocused: $searchIsFocused,
+                             back: showsBackArrow ? goBack : nil, submit: openFirstResult)
+                .frame(height: 32)
 
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
-                VStack(alignment: .leading, spacing: 12) {
-                    section(for: activeSection, collapsible: false)
-                }
-                .frame(width: 308)
+                pageContent
+                    .frame(width: 308)
+                    // The scroll view hosts its content apart from this view,
+                    // so the accent has to be set again inside it.
+                    .lastBiteTint()
             }
+            // A new page starts at its top.
+            .id(pageIdentity)
             .frame(width: 308, height: navigableScrollHeight)
 
-            footer
+            if let change = tools.change {
+                LastBiteChangeBar(message: change.message,
+                                  undoTitle: FeatureStrings.lastBite(l10n.language).undo,
+                                  undo: tools.undoChange)
+                    .padding(.horizontal, 8)
+                    .frame(height: Self.changeBarHeight)
+            }
+            panelFooter
         }
         .padding(12)
         .frame(width: 332, height: navigablePanelHeight)
@@ -230,22 +257,133 @@ struct MenuPanelView: View {
         VStack(alignment: .leading, spacing: 12) {
             UpdateBanner()
                 .reportHeight($updateBannerHeight)
-            header
 
             if let selectedMetric {
                 metricNavigationHeader(selectedMetric)
+                    .frame(height: 32)
                 OverlayScrollView(measuredHeight: $metricContentHeight) {
                     MetricDetailView(kind: selectedMetric)
                         .frame(width: 308)
+                        .lastBiteTint()
                 }
                 .frame(width: 308, height: metricScrollHeight)
             }
 
-            footer
+            panelFooter
         }
         .padding(12)
         .frame(width: 332, height: metricPanelHeight)
         .panelGlassSurface()
+    }
+
+    // MARK: - Pages
+
+    private static let changeBarHeight: CGFloat = 34
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The section on screen, and nil on every page that is not one. A section
+    /// switched off while it was open falls back to the first screen.
+    private var pageSection: PanelSectionID? {
+        guard trimmedQuery.isEmpty, case .section(let id) = page, visibleSections.contains(id) else { return nil }
+        return id
+    }
+
+    private var pageIdentity: String {
+        if !trimmedQuery.isEmpty { return "search" }
+        switch page {
+        case .home: return "home"
+        case .allTools: return "all"
+        case .section(let id): return "section-\(id.rawValue)"
+        case .hosted(let tool): return "tool-\(tool.rawValue)"
+        }
+    }
+
+    @ViewBuilder
+    private var pageContent: some View {
+        if !trimmedQuery.isEmpty {
+            toolList(query: trimmedQuery)
+        } else if case .allTools = page {
+            toolList(query: nil)
+        } else if case .hosted(let tool) = page {
+            PanelHostedToolView(tool: tool, close: goBack)
+        } else if let pageSection {
+            section(for: pageSection, collapsible: false)
+        } else {
+            PanelHomeView(open: open, openKeepAwake: { show(.section(.keepAwake)) })
+        }
+    }
+
+    private func toolList(query: String?) -> some View {
+        PanelToolList(query: query, sections: visibleSections, open: open,
+                      openSection: { show(.section($0)) },
+                      browseAll: { show(.allTools) })
+    }
+
+    /// A hosted tool has an arrow of its own beside its title.
+    private var showsBackArrow: Bool {
+        if !trimmedQuery.isEmpty { return true }
+        if case .hosted = page { return false }
+        return page != .home
+    }
+
+    private func goBack() {
+        if !query.isEmpty {
+            query = ""
+        } else {
+            page = page == .allTools ? .home : listBehind
+        }
+        // The arrow the person clicked may be gone now; the search field is
+        // where the keyboard belongs on both lists.
+        focusSearch()
+    }
+
+    /// The panel's view outlives its popover and can still think the field is
+    /// focused from the last opening, so the focus is dropped first. It is
+    /// taken a moment later, when the popover's window can accept it.
+    private func focusSearch() {
+        searchIsFocused = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchIsFocused = true }
+    }
+
+    private func showHome() {
+        query = ""
+        page = .home
+        listBehind = .home
+        tools.clearChange()
+        focusSearch()
+    }
+
+    private func show(_ next: PanelPage) {
+        switch page {
+        case .home, .allTools: listBehind = next == .allTools ? .home : page
+        case .section, .hosted: break
+        }
+        query = ""
+        page = next
+    }
+
+    private func open(_ feature: AppFeature) {
+        tools.recordOpening(feature)
+        switch feature.panelRoute {
+        case .section(let id): show(.section(id))
+        case .hosted(let tool): show(.hosted(tool))
+        case .run: tools.run(feature)
+        case .settings: tools.openSettings(for: feature)
+        }
+    }
+
+    /// Return does what a click on the first result does.
+    private func openFirstResult() {
+        guard !trimmedQuery.isEmpty, let first = tools.results(for: trimmedQuery).first,
+              first.installBlockedReason == nil else { return }
+        if first.isOnInPanel {
+            open(first)
+        } else {
+            tools.set(first, on: true)
+        }
     }
 
     /// The major sections in the user's saved order. Reading `sectionOrderRaw`
@@ -267,7 +405,13 @@ struct MenuPanelView: View {
 
     private var navigableScrollHeight: CGFloat {
         let measured = navigableContentHeight == 0 ? estimatedNavigableContentHeight : navigableContentHeight
-        return min(measured, max(80, maxHeight - navigableChromeHeight))
+        return min(measured, listHeightCap, max(80, maxHeight - navigableChromeHeight))
+    }
+
+    /// The two lists scroll at about the height of the first screen, so
+    /// typing does not stretch the panel down the display.
+    private var listHeightCap: CGFloat {
+        !trimmedQuery.isEmpty || page == .allTools ? 440 : .greatestFiniteMagnitude
     }
 
     private var navigablePanelHeight: CGFloat {
@@ -287,11 +431,15 @@ struct MenuPanelView: View {
         let bannerHeight = updates.state.showsMenuPanelBanner
             ? (max(updateBannerHeight, 48) + 12)
             : 0
-        return 180 + bannerHeight
+        let changeHeight = selectedMetric == nil && tools.change != nil ? Self.changeBarHeight + 12 : 0
+        // Padding 24, the 32 pt top row, the 28 pt footer and the two gaps
+        // around the scroll view.
+        return 108 + bannerHeight + changeHeight
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
-        switch activeSection {
+        guard let pageSection else { return 440 }
+        switch pageSection {
         case .keepAwake: return 250
         case .brightness: return 140
         case .mixer: return 250
@@ -417,6 +565,7 @@ struct MenuPanelView: View {
             Button {
                 selectedMetric = nil
                 selectedSection = kind.panelSection
+                if isSectionVisible(kind.panelSection) { page = .section(kind.panelSection) }
                 MenuPanelFocus.shared.clearMetricFocus()
             } label: {
                 Image(systemName: "chevron.left")
@@ -451,20 +600,48 @@ struct MenuPanelView: View {
         CleaningModeManager.shared.activate()
     }
 
-    private var header: some View {
-        MenuPanelHeader()
+    /// The whole catalog and Settings, in the same place on every page.
+    private var panelFooter: some View {
+        HStack(spacing: 14) {
+            Button(FeatureStrings.lastBite(l10n.language).all(features.installableCount)) {
+                selectedMetric = nil
+                MenuPanelFocus.shared.clearMetricFocus()
+                show(.allTools)
+            }
+            .disabled(page == .allTools && trimmedQuery.isEmpty && selectedMetric == nil)
+            Spacer(minLength: 0)
+            Button(l10n.s.panelSettings, action: openPanelSettings)
+            Button {
+                NSApp.terminate(nil)
+            } label: {
+                Image(systemName: "power")
+                    .frame(width: 20, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .help(l10n.s.panelQuit)
+            .accessibilityLabel(l10n.s.panelQuit)
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+    }
+
+    private func openPanelSettings() {
+        // The hosted utility's own page, or the general one from the
+        // panel's lists: the router is sticky, so it is set every time.
+        SettingsRouter.shared.page = PanelInteractionState.shared.hostedSettingsPage ?? .general
+        appDelegate()?.openSettingsWindow()
     }
 
     private var footer: some View {
         HStack(spacing: 8) {
             footerButton(l10n.s.panelSettings,
                          systemImage: "gearshape",
-                         horizontalPadding: 7) {
-                // The hosted utility's own page, or the general one from the
-                // panel's lists: the router is sticky, so it is set every time.
-                SettingsRouter.shared.page = PanelInteractionState.shared.hostedSettingsPage ?? .general
-                appDelegate()?.openSettingsWindow()
-            }
+                         horizontalPadding: 7,
+                         action: openPanelSettings)
 
             footerButton(l10n.s.panelQuit,
                          systemImage: "power",
@@ -501,52 +678,6 @@ struct MenuPanelView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-    }
-}
-
-private struct MenuPanelHeader: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject private var l10n = L10n.shared
-
-    var body: some View {
-        ZStack {
-            BrandMark(width: 48, tint: markTint)
-                .frame(height: 28)
-                .accessibilityHidden(true)
-
-            if AppInfo.isBeta {
-                HStack {
-                    Text(l10n.s.betaBadgeLabel.uppercased())
-                        .font(.system(size: 9, weight: .bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.18))
-                        .foregroundStyle(.orange)
-                        .clipShape(Capsule())
-
-                    Spacer()
-
-                    Button {
-                        appDelegate()?.openFeedbackWindow()
-                    } label: {
-                        Image(systemName: "bubble.left.and.text.bubble.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(4)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(FeatureStrings.feedback(l10n.language).openButton)
-                }
-            }
-        }
-        .frame(height: 28)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
-    }
-
-    private var markTint: Color {
-        colorScheme == .light ? Color(white: 0.03) : .white
     }
 }
 
@@ -2592,7 +2723,7 @@ private extension UpdateService.State {
 // MARK: - Update banner
 
 /// Discreet "update available" row shown above everything when a newer release
-/// is found. Tapping it installs the update (which quits and relaunches).
+/// is found. Its button installs the update (which quits and relaunches).
 struct UpdateBanner: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
@@ -2601,42 +2732,30 @@ struct UpdateBanner: View {
         switch updates.state {
         case let .available(version):
             let isBeta = UpdateServiceSupport.SemanticVersion(raw: version)?.isPrerelease ?? false
-            let tintColor: Color = isBeta ? .orange : .accentColor
-
-            Button {
-                appDelegate()?.showUpdatePreview()
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.white)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(l10n.s.updateBannerTitle)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                        // The title above already says an update is waiting,
-                        // so this line carries the version instead of saying
-                        // the same words a second time.
-                        Text("\(l10n.s.versionPrefix) \(version)")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.white.opacity(0.85))
-                    }
-                    Spacer()
-                    Text(l10n.s.updateBannerAction)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(tintColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(.white))
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(l10n.s.updateBannerTitle)
+                        .font(.system(size: 12.5, weight: .semibold))
+                    // The title above already says an update is waiting, so
+                    // this line carries the version instead of saying the
+                    // same words a second time.
+                    Text("\(l10n.s.versionPrefix) \(version)" + (isBeta ? " \(l10n.s.betaBadgeLabel)" : ""))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(tintColor)
-                )
+                Spacer(minLength: 0)
+                Button(l10n.s.updateBannerAction) {
+                    appDelegate()?.showUpdatePreview()
+                }
+                .buttonStyle(LastBiteButtonStyle(primary: true, small: true))
+                .fixedSize()
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: LastBite.corner, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
         case let .downloading(progress):
             progressRow(l10n.s.updateDownloading, fraction: progress)
         case .installing:
@@ -2772,7 +2891,7 @@ struct KeepAwakeCard: View {
                 // seems to do nothing.
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     if let percent = awake.batteryProtectionPercent() {
-                        Label(batteryNote(percent), systemImage: "battery.25percent")
+                        Label(Self.batteryNote(percent, language: l10n.language), systemImage: "battery.25percent")
                             .font(.system(size: 10))
                             .foregroundStyle(.orange)
                     } else {
@@ -3057,8 +3176,8 @@ struct KeepAwakeCard: View {
             : String(format: "%d:%02d", minutes, seconds)
     }
 
-    private func batteryNote(_ percent: Int) -> String {
-        switch l10n.language {
+    static func batteryNote(_ percent: Int, language: AppLanguage) -> String {
+        switch language {
         case .enUS: return "Battery at \(percent)%. Plug in or lower the battery limit to start"
         case .ptBR: return "Bateria em \(percent)%. Conecte o carregador ou reduza o limite de bateria para iniciar"
         case .tr: return "Pil %\(percent). Başlatmak için şarja takın veya pil sınırını düşürün"

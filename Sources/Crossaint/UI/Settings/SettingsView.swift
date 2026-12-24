@@ -157,10 +157,13 @@ struct SettingsView: View {
             // Process) grew the whole window. `GeometryReader` reports the
             // real space it was actually given for normal layout, and ~zero
             // when asked for an unconstrained ideal size, breaking the chain.
-            GeometryReader { geometry in
-                detail
-                    .settingsSectionFocus(for: router.page)
-                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+            VStack(spacing: 0) {
+                GeometryReader { geometry in
+                    detail
+                        .settingsSectionFocus(for: router.page)
+                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+                }
+                SettingsUndoBar()
             }
         }
         .navigationSplitViewStyle(.balanced)
@@ -198,7 +201,12 @@ struct SettingsView: View {
             }
         }
         .frame(minWidth: 772, maxWidth: .infinity, minHeight: 528, maxHeight: .infinity)
+        .lastBiteTint()
         .onAppear {
+            SettingsUndo.shared.pageTitle = {
+                sidebarItems.first { $0.id == selectedSidebarItem }?.title ?? ""
+            }
+            SettingsUndo.shared.start()
             ensureVisiblePage()
             expandSelectedSection()
         }
@@ -345,7 +353,7 @@ struct SettingsView: View {
                         HStack(spacing: 9) {
                             Image(systemName: item.icon)
                                 .foregroundStyle(selectedID == item.id
-                                    ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+                                    ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                                 .frame(width: 18)
                             Text(item.title)
                         }
@@ -366,6 +374,69 @@ struct SettingsView: View {
                             .font(.system(size: 9, weight: .semibold))
                             .frame(width: 12)
                         Text(section.title)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        offToolRows
+    }
+
+    private static let offSectionID = -1
+
+    /// The tools that are off, one switch away. They have no page to select
+    /// until they are on, so a click leads to their row in Features.
+    @ViewBuilder
+    private var offToolRows: some View {
+        let off = AppFeature.allCases.filter { !features.isAvailable($0) && $0.installBlockedReason == nil }
+        if !off.isEmpty {
+            let text = FeatureStrings.lastBite(l10n.language)
+            let hub = FeatureStrings.hub(l10n.language)
+            let isCollapsed = collapsedSectionIDs.contains(Self.offSectionID)
+            Section {
+                if !isCollapsed {
+                    Text(text.offHeaderNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(off, id: \.self) { feature in
+                        let title = feature.hubTitle(l10n.s, hub: hub)
+                        HStack(spacing: 9) {
+                            Button {
+                                router.request(FeatureSettingsDestination(.features), targetFeature: feature)
+                            } label: {
+                                HStack(spacing: 9) {
+                                    Image(systemName: feature.symbolName)
+                                        .frame(width: 18)
+                                    Text(title).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .foregroundStyle(.secondary)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Toggle(title, isOn: Binding(get: { false }, set: { on in
+                                if on { PanelTools.shared.set(feature, on: true) }
+                            }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                        }
+                        .help(title)
+                    }
+                }
+            } header: {
+                Button {
+                    if !collapsedSectionIDs.insert(Self.offSectionID).inserted {
+                        collapsedSectionIDs.remove(Self.offSectionID)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .frame(width: 12)
+                        Text(String(format: text.offHeaderFormat, text.tools(off.count)))
                     }
                     .contentShape(Rectangle())
                 }
@@ -1300,5 +1371,31 @@ private extension View {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(isSelected ? Color.accentColor.opacity(0.18) : .clear)
             }
+    }
+}
+
+/// What the person just changed, and the way back, under every page.
+private struct SettingsUndoBar: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var undo = SettingsUndo.shared
+
+    var body: some View {
+        if let bar = undo.bar {
+            let text = FeatureStrings.lastBite(l10n.language)
+            VStack(spacing: 0) {
+                Divider()
+                Group {
+                    switch bar {
+                    case .changed(let title):
+                        LastBiteChangeBar(message: String(format: text.settingChangedFormat, title),
+                                          undoTitle: text.undo, undo: undo.undo)
+                    case .undone(let title):
+                        LastBiteChangeBar(message: String(format: text.settingUndoneFormat, title))
+                    }
+                }
+                .padding(.horizontal, 20)
+                .frame(height: 44)
+            }
+        }
     }
 }

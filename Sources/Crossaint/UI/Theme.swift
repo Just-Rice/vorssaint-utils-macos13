@@ -69,8 +69,11 @@ enum PanelSurface {
         return false
     }
 
+    /// Nearly opaque: a quiet surface is the same color over every wallpaper.
     static func baseFill(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.white.opacity(0.68) : Color.black.opacity(0.42)
+        scheme == .light
+            ? Color(red: 0.988, green: 0.988, blue: 0.984).opacity(0.92)
+            : Color(red: 0.114, green: 0.110, blue: 0.102).opacity(0.86)
     }
 
     static func cardFill(for scheme: ColorScheme) -> Color {

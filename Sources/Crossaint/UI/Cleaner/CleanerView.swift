@@ -115,7 +115,7 @@ struct CleanerView: View {
         case .scanning: settingsScrolling(busyState(l10n.s.cleanerScanning, detail: scanningDetail))
         case .results: resultsState
         case .cleaning: settingsScrolling(busyState(l10n.s.cleanerCleaning, detail: nil))
-        case let .done(freed, failed): settingsScrolling(doneState(freed: freed, failed: failed))
+        case let .done(freed, _): settingsScrolling(doneState(freed: freed))
         }
     }
 
@@ -919,32 +919,119 @@ struct CleanerView: View {
 
     // MARK: Done
 
-    private func doneState(freed: Int64, failed: Int) -> some View {
-        VStack(spacing: 16) {
-            Spacer(minLength: compact ? 20 : 0)
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: compact ? 40 : 54))
-                .foregroundStyle(.green)
-            Text(l10n.s.uninstallerDoneTitle).font(.system(size: compact ? 17 : 20, weight: .bold))
-            Text(String(format: l10n.s.uninstallerFreedFormat, Self.byteString(freed)))
-                .font(.system(size: 13)).foregroundStyle(.secondary)
-            Text(l10n.s.cleanerDoneNote)
-                .font(.caption).foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 340)
-            if failed > 0 {
-                Text(l10n.s.uninstallerSomeFailed)
-                    .font(.caption).foregroundStyle(.orange)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
+    /// Says where everything went, names what stayed, and keeps the way back
+    /// open.
+    private func doneState(freed: Int64) -> some View {
+        let report = cleaner.report ?? CleanerReport()
+        let text = FeatureStrings.lastBite(l10n.language)
+        return VStack(alignment: .leading, spacing: 16) {
+            LastBiteNotice(title: doneTitle(report, freed: freed, text: text),
+                           message: doneMessage(report, text: text)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if report.putBack == nil {
+                        ForEach(report.sizes, id: \.category) { entry in
+                            LastBiteNoticeRow(title: title(for: entry.category), value: Self.byteString(entry.size))
+                        }
+                    }
+                }
+            } actions: {
+                if report.canPutBack {
+                    Button(text.putBack) { cleaner.putBack() }
+                        .buttonStyle(LastBiteButtonStyle(primary: true))
+                        .disabled(cleaner.isPuttingBack)
+                    Button(text.done) { cleaner.reset() }
+                        .buttonStyle(LastBiteButtonStyle())
+                } else {
+                    Button(text.done) { cleaner.reset() }
+                        .buttonStyle(LastBiteButtonStyle(primary: true))
+                }
+                if cleaner.isPuttingBack { ProgressView().controlSize(.small) }
             }
-            Button(l10n.s.cleanerAgain) { cleaner.reset() }
-                .controlSize(.large)
-                .padding(.top, 6)
-            Spacer(minLength: compact ? 20 : 0)
+            if !report.stayed.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(String(format: text.stayedFormat, text.items(report.stayed.count)))
+                        .font(.system(size: 13, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 6)
+                    ForEach(report.stayed) { stayedRow($0, text: text) }
+                }
+            }
+            Spacer(minLength: 0)
         }
-        .padding(compact ? 14 : 28)
-        .frame(maxWidth: .infinity, minHeight: compact ? 0 : 320)
+        .frame(maxWidth: compact ? .infinity : 460, alignment: .leading)
+        .padding(compact ? 8 : 28)
+        // The panel measures its content, so there this keeps its own height
+        // instead of giving it up to the frame around it.
+        .fixedSize(horizontal: false, vertical: compact)
+        .frame(maxWidth: .infinity, minHeight: compact ? nil : 320, alignment: .top)
+    }
+
+    private func doneTitle(_ report: CleanerReport, freed: Int64, text: LastBiteStrings) -> String {
+        switch report.putBack {
+        case .done: return text.putBackDone
+        case .missing(let names): return String(format: text.putBackSomeFormat, Self.nameList(names))
+        case nil: break
+        }
+        if report.movedSize > 0 || (!report.moved.isEmpty && report.erased == 0) {
+            return String(format: text.trashTitleFormat, Self.byteString(report.movedSize))
+        }
+        if report.erased > 0 {
+            return String(format: text.erasedFormat, Self.byteString(report.erased))
+        }
+        return String(format: l10n.s.uninstallerFreedFormat, Self.byteString(freed))
+    }
+
+    private func doneMessage(_ report: CleanerReport, text: LastBiteStrings) -> String? {
+        guard report.putBack == nil else { return nil }
+        var sentences: [String] = []
+        if report.canPutBack { sentences.append(text.trashBody) }
+        // Already the title when nothing else happened.
+        if report.erased > 0, report.movedSize > 0 {
+            sentences.append(String(format: text.erasedFormat, Self.byteString(report.erased)))
+        }
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+    }
+
+    private func stayedRow(_ item: CleanerReport.Stayed, text: LastBiteStrings) -> some View {
+        let caption: String
+        let action: String
+        switch item.reason {
+        case .inUse(let app, _):
+            caption = String(format: text.usingFormat, app)
+            action = String(format: text.quitRetryFormat, app)
+        case .changed:
+            caption = text.changed
+            action = ""
+        case .refused:
+            caption = text.refused
+            action = text.retry
+        }
+        return LastBiteNoticeRow(title: item.name, caption: caption) {
+            // A changed item is one the scan has to look at again first.
+            if !action.isEmpty {
+                Button(action) { cleaner.retry(item) }
+                    .buttonStyle(LastBiteButtonStyle(small: true))
+                    .disabled(cleaner.isPuttingBack)
+            }
+        }
+    }
+
+    private func title(for category: CleanerSupport.Category) -> String {
+        switch category {
+        case .leftovers: return l10n.s.cleanerCatLeftovers
+        case .loginItems: return l10n.s.cleanerCatLoginItems
+        case .caches: return l10n.s.cleanerCatCaches
+        case .logs: return l10n.s.cleanerCatLogs
+        case .developer: return l10n.s.cleanerCatDeveloper
+        case .trash: return l10n.s.cleanerCatTrash
+        case .deviceBackups: return l10n.s.cleanerCatDeviceBackups
+        case .screenshots: return l10n.s.cleanerCatScreenshots
+        }
+    }
+
+    private static func nameList(_ names: [String]) -> String {
+        let shown = names.prefix(3).joined(separator: ", ")
+        return names.count > 3 ? shown + ", +\(names.count - 3)" : shown
     }
 
     // MARK: Helpers

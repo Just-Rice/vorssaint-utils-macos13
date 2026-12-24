@@ -189,6 +189,11 @@ final class StatusItemController {
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
 
+        KeepAwakeTrail.shared.$fullLength
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateIconAppearance() }
+            .store(in: &cancellables)
+
         L10n.shared.$language
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
@@ -290,6 +295,7 @@ final class StatusItemController {
         let shouldRun = MenuBarSpacingSupport.needsTitleRefreshTimer(
             keepAwakeActive: keepAwakeActive,
             showsCountdown: showsCountdown,
+            showsPieces: BlackHoleGlyph.showsPieces,
             hasEndDate: endDate != nil)
         guard shouldRun else {
             titleTimer?.invalidate()
@@ -385,6 +391,8 @@ final class StatusItemController {
                 mustShowForSignal: signal || keepAwakeSignal)
         mainItemHiddenByChoice = mainItemHidden
         let keepAwakeActive = KeepAwakeManager.shared.isActive
+        let pieces = keepAwakeActive && BlackHoleGlyph.showsPieces
+            ? KeepAwakeTrail.shared.piecesLeft : KeepAwakeBites.pieceCount
 
         // refresh() runs on every monitor tick and lands here; re-rendering
         // the same image every 2 seconds would be wasted composition, so the
@@ -392,7 +400,7 @@ final class StatusItemController {
         let stateKey = [String(hidden), String(mainItemHidden), String(updateAvailable),
                         String(keepAwakeActive), KeepAwakeIconTint.current.rawValue,
                         KeepAwakeActiveIcon.current.rawValue, BlackHoleGlyph.chosenSymbolName,
-                        String(micBadgeActive)].joined(separator: "|")
+                        String(micBadgeActive), String(pieces)].joined(separator: "|")
         guard stateKey != lastIconStateKey else { return }
         lastIconStateKey = stateKey
 
@@ -408,7 +416,7 @@ final class StatusItemController {
         if updateAvailable {
             stateImage = BlackHoleGlyph.attentionImage()
         } else {
-            stateImage = BlackHoleGlyph.image(active: keepAwakeActive)
+            stateImage = BlackHoleGlyph.image(active: keepAwakeActive, piecesLeft: pieces)
         }
         if micBadgeActive {
             button.image = BlackHoleGlyph.micMutedImage(over: stateImage) ?? stateImage
@@ -472,10 +480,9 @@ final class StatusItemController {
         if manager.isActive, defaults.bool(forKey: DefaultsKey.showCountdown) {
             let countdown: String
             if let end = manager.endDate {
-                let remaining = max(0, Int(end.timeIntervalSinceNow))
-                let hours = remaining / 3600
-                let minutes = (remaining % 3600) / 60
-                countdown = hours > 0 ? String(format: "%d:%02d", hours, minutes) : "\(max(minutes, 1)) min"
+                // Counted as the panel counts, so the two never differ by one.
+                let left = KeepAwakeBites.minutesLeft(until: end, now: Date())
+                countdown = left > 60 ? String(format: "%d:%02d", left / 60, left % 60) : "\(left) min"
             } else {
                 countdown = "∞"
             }
@@ -931,10 +938,43 @@ enum BlackHoleGlyph {
         return fixedSizeSymbol(named: name)
     }
 
-    static func image(active: Bool) -> NSImage? {
+    static func image(active: Bool, piecesLeft: Int = KeepAwakeBites.pieceCount) -> NSImage? {
         let tint = KeepAwakeIconTint.current
         guard active else { return mark() ?? fallback(active: false) }
+        if showsPieces, piecesLeft < KeepAwakeBites.pieceCount {
+            return croissant(piecesLeft: piecesLeft, tint: tint)
+        }
         return activeImage(style: .current, tint: tint)
+    }
+
+    /// Only the app's own croissant can be eaten: a symbol picked in place of
+    /// it, for the glyph or for the active state, has no pieces to lose.
+    static var showsPieces: Bool {
+        KeepAwakeActiveIcon.current.systemSymbolName == nil && customMark(named: chosenSymbolName) == nil
+    }
+
+    /// The mark with its right-hand pieces faded out, on the exact spot the
+    /// bundled one occupies (Tools/MakeIcon.swift: 12.5 pt of ink, 1 pt below
+    /// center), so nothing moves when the first piece goes.
+    static func croissant(piecesLeft: Int, tint: KeepAwakeIconTint) -> NSImage {
+        let color = color(for: tint)
+        let image = NSImage(size: pointSize, flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let ink = CGRect(x: 0, y: (rect.height - 12.5) / 2 - 1, width: rect.width, height: 12.5)
+            // The outline grows down and this canvas grows up.
+            context.translateBy(x: 0, y: ink.midY * 2)
+            context.scaleBy(x: 1, y: -1)
+            context.concatenate(CroissantGeometry.transform(fitting: ink))
+            for (index, piece) in CroissantGeometry.pieces.enumerated() {
+                let left = index < piecesLeft
+                context.setFillColor((color ?? .black).withAlphaComponent(left ? 1 : 0.3).cgColor)
+                context.addPath(piece)
+                context.fillPath()
+            }
+            return true
+        }
+        image.isTemplate = color == nil
+        return image
     }
 
     static func activeImage(style: KeepAwakeActiveIcon,

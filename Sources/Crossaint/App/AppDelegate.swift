@@ -179,6 +179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
             .store(in: &cancellables)
 
+        PermissionWatch.shared.start()
+
         Permissions.shared.$screenRecording
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
@@ -417,7 +419,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
     private func bindManagers() {
+        KeepAwakeTrail.shared.start()
         KeepAwakeManager.shared.onSessionEnded = { reason in
+            KeepAwakeTrail.shared.sessionEndedByItself()
             let strings = L10n.shared.s
             switch reason {
             case .timer:
@@ -2483,6 +2487,14 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             DispatchQueue.main.async {
                 WhatsAppDownloadOrganizer.shared.undoLastRun(transactionID: transactionID)
             }
+        }
+        switch response.actionIdentifier {
+        case Notifier.keepAwakeAddTimeActionIdentifier:
+            DispatchQueue.main.async { KeepAwakeTrail.shared.addTimeFromNotice(minutes: 15) }
+        case Notifier.keepAwakeStopActionIdentifier:
+            DispatchQueue.main.async { KeepAwakeTrail.shared.stopFromNotice() }
+        default:
+            break
         }
         completionHandler()
     }
