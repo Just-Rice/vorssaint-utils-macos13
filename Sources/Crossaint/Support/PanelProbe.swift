@@ -15,6 +15,14 @@ enum PanelProbe {
     static func shoot(_ window: NSWindow, _ name: String) {
         guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
+        if let context = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            context.compositingOperation = .destinationOver
+            (window.appearance?.name == .darkAqua ? NSColor(white: 0.14, alpha: 1) : .white).setFill()
+            NSRect(origin: .zero, size: view.bounds.size).fill(using: .destinationOver)
+            NSGraphicsContext.restoreGraphicsState()
+        }
         try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
         print("shot", name, view.bounds.size)
         guard let image = rep.cgImage else { return }
@@ -34,6 +42,7 @@ enum PanelProbe {
         let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable]
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        if !dark, let view = window.contentView { view.wantsLayer = true; view.layer?.backgroundColor = .white }
         window.backgroundColor = dark ? NSColor(white: 0.14, alpha: 1) : .white
         window.setFrameOrigin(NSPoint(x: 200, y: 200))
         window.makeKeyAndOrderFront(nil)
@@ -70,7 +79,7 @@ enum PanelProbe {
         MenuPanelFocus.shared.showNormalPanel()
         let panel = host(MenuPanelView())
         shoot(panel, "01-home-idle")
-        KeepAwakeManager.shared.activate(minutes: 42)
+        KeepAwakeManager.shared.activate(until: Date().addingTimeInterval(42 * 60))
         wait(1)
         shoot(panel, "02-home-awake")
         if let editor = panel.firstResponder as? NSTextView {
@@ -109,7 +118,7 @@ enum PanelProbe {
         for language in [AppLanguage.de, .ru, .ja] {
             L10n.shared.language = language
             MenuPanelFocus.shared.showNormalPanel()
-            KeepAwakeManager.shared.activate(minutes: 95)
+            KeepAwakeManager.shared.activate(until: Date().addingTimeInterval(95 * 60))
             let window = host(MenuPanelView(), dark: language == .de)
             shoot(window, "10-home-\(language.rawValue)")
             window.orderOut(nil)
@@ -171,19 +180,23 @@ enum PanelProbe {
         print("PROBE: phase", cleaner.phase, "moved", cleaner.report?.moved.map(\.name) ?? [],
               "stayed", cleaner.report?.stayed.map { "\($0.name) \($0.reason)" } ?? [])
         piece("15-cleaner-done") { PanelCleanerView {} }
-        for query in ["cleaner", "uninstall", "homebrew", "clipboard", "window layout", "port", "link cleaner", "app updates", "media"] {
+        let panel = windows[0]
+        for query in ["cleaner", "uninstall", "homebrew", "clipboard", "window layout", "port", "clean url", "app updates", "media"] {
+            panel.orderOut(nil)
+            NSApp.activate(ignoringOtherApps: true)
             MenuPanelFocus.shared.showNormalPanel()
-            let panel = host(MenuPanelView())
-            guard let editor = panel.firstResponder as? NSTextView else { print("PROBE: no focus for", query); continue }
+            panel.makeKeyAndOrderFront(nil)
+            NotificationCenter.default.post(name: .menuPanelWillShow, object: nil)
+            wait(1)
+            guard let editor = panel.firstResponder as? NSTextView else {
+                print("PROBE: no focus for", query, "active", NSApp.isActive, "key", panel.isKeyWindow, String(describing: panel.firstResponder)); continue }
             editor.insertText(query, replacementRange: editor.selectedRange())
             wait(0.8)
             click(panel, NSPoint(x: 90, y: (panel.contentView?.bounds.height ?? 0) - 78))
             print("PROBE: opened", query, String(describing: PanelInteractionState.shared.hostedSettingsPage))
             shoot(panel, "17-tool-" + query.replacingOccurrences(of: " ", with: "-"))
-            panel.contentViewController = nil
-            panel.orderOut(nil)
-            PanelInteractionState.shared.hostedSettingsPage = nil
-            wait(0.3)
+            MenuPanelFocus.shared.focus(.keepAwake)
+            wait(0.5)
         }
         cleaner.putBack()
         for _ in 0..<20 where cleaner.isPuttingBack { wait(0.5) }
