@@ -615,6 +615,11 @@ def main():
           + "leftoverOwner(entry: url.lastPathComponent, url: url, usesContainerMetadata: metadata)\n}\n"
           + "static func canRemove(_ item: Item, installed: Set<String> = []) -> Bool {\n"
           + "mayRemove(item, installed: installed)\n}\n}\n")
+    hub_settings = "Sources/Crossaint/UI/Settings/FeatureHubSettings.swift"
+    write("FeatureHubText.swift", "import Foundation\nextension AppFeature {\n"
+          + declaration(hub_settings, "    func hubTitle(")
+          + declaration(hub_settings, "    func hubDescription(")
+          + "}\n")
     write("CleanerScanFlow.swift", "import Foundation\nextension CleanerScanFlowTests {\n"
           + declaration(cleaner, "    enum Phase:")
           + "final class Scanner: ScannerState {\nstatic let shared = Scanner()\n"
