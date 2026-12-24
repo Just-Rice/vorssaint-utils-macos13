@@ -22,7 +22,7 @@ final class PermissionWatch: ObservableObject {
         }
     }
 
-    @Published var notice: Notice?
+    @Published private(set) var notice: Notice?
 
     private static let watched: [(kind: PermissionKind, permission: AppPermission)] = [
         (.accessibility, .accessibility), (.screenRecording, .screenRecording),
