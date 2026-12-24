@@ -130,6 +130,7 @@ struct MenuPanelView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in
             syncMonitorSampling()
+            if notchSize == nil, selectedMetric == nil, page == .home { focusSearch() }
         }
         .onDisappear {
             if !panelFocus.isSwitchingMetricAnchor {
@@ -336,7 +337,15 @@ struct MenuPanelView: View {
         }
         // The arrow the person clicked may be gone now; the search field is
         // where the keyboard belongs on both lists.
-        searchIsFocused = true
+        focusSearch()
+    }
+
+    /// The panel's view outlives its popover and can still think the field is
+    /// focused from the last opening, so the focus is dropped first. It is
+    /// taken a moment later, when the popover's window can accept it.
+    private func focusSearch() {
+        searchIsFocused = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchIsFocused = true }
     }
 
     private func showHome() {
@@ -344,7 +353,7 @@ struct MenuPanelView: View {
         page = .home
         listBehind = .home
         tools.clearChange()
-        DispatchQueue.main.async { searchIsFocused = true }
+        focusSearch()
     }
 
     private func show(_ next: PanelPage) {
