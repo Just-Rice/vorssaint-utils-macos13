@@ -3,6 +3,7 @@
 
 import AppKit
 import SwiftUI
+import Vision
 
 /// Temporary: draws the panel to files on a CI Mac.
 enum PanelProbe {
@@ -16,6 +17,16 @@ enum PanelProbe {
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
         print("shot", name, view.bounds.size)
+        guard let image = rep.cgImage else { return }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.automaticallyDetectsLanguage = true
+        try? VNImageRequestHandler(cgImage: image).perform([request])
+        for line in request.results ?? [] {
+            guard let text = line.topCandidates(1).first?.string else { continue }
+            let box = line.boundingBox
+            print("   ", Int((1 - box.maxY) * view.bounds.height), Int(box.minX * view.bounds.width), text)
+        }
     }
 
     static func host<V: View>(_ view: V, dark: Bool = false, width: CGFloat? = nil) -> NSWindow {
@@ -119,7 +130,9 @@ enum PanelProbe {
         PanelTools.shared.set(.windowLayout, on: true)
         PermissionWatch.shared.start()
         wait(4)
+        print("PROBE: accessibility", Permissions.shared.accessibility, "screen", Permissions.shared.screenRecording)
         print("PROBE: permission notice", String(describing: PermissionWatch.shared.notice))
+        PermissionWatch.shared.notice = .lost([.switcher, .windowLayout, .dockPreview, .textSnippets, .screenOCR, .superKey])
         piece("14-permissions") { PermissionLossNotice() }
 
         cleaner()
@@ -158,6 +171,20 @@ enum PanelProbe {
         print("PROBE: phase", cleaner.phase, "moved", cleaner.report?.moved.map(\.name) ?? [],
               "stayed", cleaner.report?.stayed.map { "\($0.name) \($0.reason)" } ?? [])
         piece("15-cleaner-done") { PanelCleanerView {} }
+        for query in ["cleaner", "uninstall", "homebrew", "clipboard", "window layout", "port", "link cleaner", "app updates", "media"] {
+            MenuPanelFocus.shared.showNormalPanel()
+            let panel = host(MenuPanelView())
+            guard let editor = panel.firstResponder as? NSTextView else { print("PROBE: no focus for", query); continue }
+            editor.insertText(query, replacementRange: editor.selectedRange())
+            wait(0.8)
+            click(panel, NSPoint(x: 90, y: (panel.contentView?.bounds.height ?? 0) - 78))
+            print("PROBE: opened", query, String(describing: PanelInteractionState.shared.hostedSettingsPage))
+            shoot(panel, "17-tool-" + query.replacingOccurrences(of: " ", with: "-"))
+            panel.contentViewController = nil
+            panel.orderOut(nil)
+            PanelInteractionState.shared.hostedSettingsPage = nil
+            wait(0.3)
+        }
         cleaner.putBack()
         for _ in 0..<20 where cleaner.isPuttingBack { wait(0.5) }
         print("PROBE: put back", String(describing: cleaner.report?.putBack), "exists",
